@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASCIIfier - Images, GIFs &amp; Videos to ASCII Art</title>
+<meta name="description" content="Convert images, animated GIFs and MP4 videos into ASCII art. Multiple character sets, retro CRT colour modes, and video export. 100% client-side - your files never leave your device.">
+
+<!-- Open Graph -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="ASCIIfier - Images, GIFs &amp; Videos to ASCII Art">
+<meta property="og:description" content="Convert images, animated GIFs and MP4 videos into ASCII art. Multiple character sets, retro CRT styles, and video export. Runs entirely in your browser.">
+<meta property="og:image" content="https://www.asciifier.com/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+
+<!-- Twitter Card -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ASCIIfier - Images, GIFs &amp; Videos to ASCII Art">
+<meta name="twitter:description" content="Convert images, animated GIFs and MP4 videos into ASCII art. Runs entirely in your browser.">
+<meta name="twitter:image" content="https://www.asciifier.com/og-image.png">
+
+<!-- Favicon & PWA -->
+<link rel="icon" type="image/svg+xml" href="https://www.asciifier.com/favicon.svg">
+<link rel="apple-touch-icon" href="https://www.asciifier.com/icon-192.png">
+<link rel="manifest" href="https://www.asciifier.com/manifest.json">
+<meta name="theme-color" content="#1a1a2e">
+<script>
+// Restore settings from localStorage immediately to avoid flash of defaults
+try {
+  const d = JSON.parse(localStorage.getItem('asciifier-settings'));
+  if (d) {
+    document.addEventListener('DOMContentLoaded', () => {
+      const all = cls => document.querySelectorAll('.' + cls);
+      Object.entries(d).forEach(([cls, val]) => {
+        all(cls).forEach(el => {
+          if (el.type === 'checkbox') el.checked = val;
+          else if (el.tagName) el.value = val;
+        });
+      });
+      all('resolution-val').forEach(el => el.textContent = d['resolution-input'] ?? '14');
+      all('brightness-val').forEach(el => el.textContent = d['brightness-input'] ?? '0');
+      all('fps-val').forEach(el => el.textContent = d['fps-input'] ?? '15');
+      all('rain-speed-val').forEach(el => el.textContent = d['rain-speed-input'] ?? '50');
+    });
+  }
+} catch {}
+</script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #1a1a2e;
+    color: #e0e0e0;
+  }
+
+  .layout {
+    display: flex;
+    height: 100vh;
+    height: 100dvh; /* dynamic viewport height — respects mobile URL bar */
+  }
+
+  .main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-width: 0;
+  }
+
+  .upload-area {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed #0f3460;
+    margin: 1rem;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    background: #16213e;
+  }
+
+  .upload-area:hover,
+  .upload-area.dragover {
+    border-color: #00ff88;
+    background: #1a2a4a;
+  }
+
+  .upload-area input { display: none; }
+
+  .welcome {
+    text-align: center;
+    max-width: 420px;
+    padding: 1rem;
+  }
+
+  .welcome-title {
+    font-family: 'Courier New', monospace;
+    font-size: 3rem;
+    font-weight: 700;
+    color: #00ff88;
+    letter-spacing: 0.08em;
+    margin-bottom: 0.3rem;
+  }
+
+  .welcome-tagline {
+    font-size: 1rem;
+    color: #888;
+    margin-bottom: 1.5rem;
+  }
+
+  .welcome-features {
+    list-style: none;
+    text-align: left;
+    display: inline-block;
+    margin-bottom: 1.8rem;
+  }
+
+  .welcome-features li {
+    font-size: 0.85rem;
+    color: #aaa;
+    padding: 0.3rem 0;
+    padding-left: 1.4rem;
+    position: relative;
+  }
+
+  .welcome-features li::before {
+    content: '>';
+    position: absolute;
+    left: 0;
+    color: #00ff88;
+    font-family: 'Courier New', monospace;
+    font-weight: 700;
+  }
+
+  .welcome-cta {
+    font-size: 1.05rem;
+    color: #888;
+  }
+
+  .welcome-cta span {
+    color: #00ff88;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .output-viewport {
+    flex: 1;
+    display: none;
+    overflow: hidden;
+    position: relative;
+    background: #0d0d1a;
+    cursor: pointer;
+  }
+
+  #original-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+    display: none;
+  }
+
+  #ascii-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+  }
+
+  /* Digital Rain mode toggle */
+  .rain-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.6rem 1rem;
+    margin: 0 0.5rem 0.5rem;
+    background: #1a1a2e;
+    border: 1px solid #0f3460;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .rain-toggle:hover {
+    background: #0f3460;
+  }
+
+  .rain-toggle.active {
+    background: #001a00;
+    border-color: #00ff88;
+  }
+
+  .rain-toggle-label {
+    font-family: 'Courier New', monospace;
+    font-size: 0.8rem;
+    color: #aaa;
+  }
+
+  .rain-toggle.active .rain-toggle-label {
+    color: #00ff88;
+  }
+
+  .rain-toggle-switch {
+    width: 36px;
+    height: 20px;
+    background: #0f3460;
+    border-radius: 10px;
+    position: relative;
+    transition: background 0.2s;
+  }
+
+  .rain-toggle.active .rain-toggle-switch {
+    background: #00ff88;
+  }
+
+  .rain-toggle-switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    background: #e0e0e0;
+    border-radius: 50%;
+    transition: transform 0.2s;
+  }
+
+  .rain-toggle.active .rain-toggle-switch::after {
+    transform: translateX(16px);
+    background: #1a1a2e;
+  }
+
+  .compare-btn {
+    position: absolute;
+    bottom: 1rem;
+    left: 1rem;
+    z-index: 15;
+    display: none;
+    align-items: center;
+    gap: 0.4rem;
+    background: rgba(0, 0, 0, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    padding: 0.45rem 0.75rem;
+    color: #e0e0e0;
+    font-size: 0.8rem;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.15s;
+  }
+
+  .compare-btn:hover {
+    background: rgba(0, 0, 0, 0.8);
+  }
+
+  .compare-btn.visible {
+    display: flex;
+  }
+
+  .compare-btn.active {
+    border-color: #00ff88;
+  }
+
+  .compare-icon {
+    font-size: 1.1rem;
+    line-height: 1;
+  }
+
+  .compare-slider {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: none;
+    cursor: ew-resize;
+  }
+
+  .compare-slider.active {
+    display: block;
+  }
+
+  .compare-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: #00ff88;
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  .compare-handle::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 32px;
+    height: 32px;
+    background: rgba(0, 0, 0, 0.6);
+    border: 2px solid #00ff88;
+    border-radius: 50%;
+  }
+
+  .compare-handle::after {
+    content: '\25C0  \25B6';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #00ff88;
+    font-size: 10px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* Pause overlay with transport controls */
+  .pause-overlay {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+    pointer-events: none;
+    background: rgba(0, 0, 0, 0.3);
+  }
+
+  .pause-overlay.visible {
+    display: flex;
+  }
+
+  .transport {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    pointer-events: auto;
+  }
+
+  .transport button {
+    background: rgba(0, 0, 0, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 50%;
+    color: #e0e0e0;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s, transform 0.15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .transport button:hover {
+    background: rgba(0, 0, 0, 0.8);
+    transform: scale(1.1);
+  }
+
+  .transport .step-btn {
+    width: 48px;
+    height: 48px;
+    font-size: 1.2rem;
+  }
+
+  .transport .play-btn {
+    width: 64px;
+    height: 64px;
+    font-size: 1.6rem;
+  }
+
+  /* ── Desktop side panel ── */
+  .panel {
+    width: 240px;
+    flex-shrink: 0;
+    background: #16213e;
+    border-left: 1px solid #0f3460;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .panel-header {
+    padding: 1rem 1rem 0.5rem;
+    border-bottom: 1px solid #0f3460;
+    margin-bottom: 0.5rem;
+  }
+
+  .panel-header h1 {
+    font-size: 1.4rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: #00ff88;
+    font-family: 'Courier New', monospace;
+  }
+
+  .panel-header p { color: #666; font-size: 0.75rem; margin-top: 0.2rem; }
+
+  .panel-section { padding: 0.75rem 1rem; }
+
+  .panel-section h3 {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #556;
+    margin-bottom: 0.6rem;
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .control-group:last-child { margin-bottom: 0; }
+
+  .control-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .control-group label { font-size: 0.8rem; color: #aaa; white-space: nowrap; }
+  .control-group input[type="range"] { width: 100%; accent-color: #00ff88; }
+
+  .control-group .value {
+    font-family: 'Courier New', monospace;
+    color: #00ff88;
+    font-size: 0.8rem;
+    min-width: 3ch;
+    text-align: right;
+  }
+
+  .control-group select {
+    width: 100%;
+    background: #1a1a2e;
+    color: #e0e0e0;
+    border: 1px solid #0f3460;
+    border-radius: 4px;
+    padding: 0.35rem 0.5rem;
+    font-size: 0.8rem;
+  }
+
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .checkbox-row label { font-size: 0.8rem; color: #aaa; cursor: pointer; }
+
+  .panel-actions {
+    padding: 0.75rem 1rem;
+    border-top: 1px solid #0f3460;
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .panel-actions button {
+    width: 100%;
+    background: #0f3460;
+    color: #e0e0e0;
+    border: 1px solid #1a5276;
+    border-radius: 6px;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .panel-actions button:hover { background: #1a5276; }
+
+  .panel-actions .upload-btn { background: #0a5c36; border-color: #0d7a49; }
+  .panel-actions .upload-btn:hover { background: #0d7a49; }
+
+  .anim-section { display: none; }
+
+  .export-dialog {
+    background: #16213e;
+    color: #e0e0e0;
+    border: 1px solid #0f3460;
+    border-radius: 12px;
+    padding: 1.5rem;
+    max-width: 320px;
+    width: 90vw;
+    margin: auto;
+    position: fixed;
+    inset: 0;
+    height: fit-content;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  .export-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+  }
+
+  .export-dialog h3 {
+    font-family: 'Courier New', monospace;
+    color: #00ff88;
+    font-size: 1.1rem;
+    margin-bottom: 0.3rem;
+  }
+
+  .export-dialog p {
+    color: #888;
+    font-size: 0.85rem;
+    margin-bottom: 1rem;
+  }
+
+  .export-dialog-options {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+
+  .export-option {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.15rem;
+    background: #1a1a2e;
+    border: 1px solid #0f3460;
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    color: #e0e0e0;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    text-align: left;
+    width: 100%;
+  }
+
+  .export-option:hover {
+    border-color: #00ff88;
+    background: #0f3460;
+  }
+
+  .export-option strong {
+    font-size: 0.9rem;
+  }
+
+  .export-option span {
+    font-size: 0.75rem;
+    color: #666;
+  }
+
+  .export-cancel {
+    width: 100%;
+    background: none;
+    border: 1px solid #0f3460;
+    border-radius: 6px;
+    padding: 0.5rem;
+    color: #888;
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+
+  .export-cancel:hover {
+    color: #e0e0e0;
+    border-color: #1a5276;
+  }
+
+  .frame-info {
+    font-size: 0.75rem;
+    color: #666;
+    font-family: 'Courier New', monospace;
+    text-align: center;
+    margin-top: 0.3rem;
+  }
+
+  /* Recording overlay */
+  .recording-overlay {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    background: #0d0d1a;
+  }
+
+  .recording-overlay.visible {
+    display: flex;
+  }
+
+  .recording-overlay img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    opacity: 0.4;
+  }
+
+  .recording-indicator {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .spinner {
+    width: 48px;
+    height: 48px;
+    border: 3px solid rgba(0, 255, 136, 0.2);
+    border-top-color: #00ff88;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .recording-label {
+    font-family: 'Courier New', monospace;
+    font-size: 0.85rem;
+    color: #00ff88;
+  }
+
+  /* Disabled button state during recording */
+  button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  canvas.hidden { display: none; }
+
+  /* ── Mobile footer bar ── */
+  .mobile-footer {
+    display: none;
+  }
+
+  .mobile-footer-bar {
+    background: #16213e;
+    border-top: 1px solid #0f3460;
+    padding: 0.6rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-footer-bar .bar-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #00ff88;
+    font-family: 'Courier New', monospace;
+  }
+
+  .mobile-footer-bar .bar-hint {
+    font-size: 0.75rem;
+    color: #666;
+  }
+
+  .mobile-footer-bar .bar-arrow {
+    font-size: 1.2rem;
+    color: #00ff88;
+    transition: transform 0.3s;
+  }
+
+  .mobile-footer.open .bar-arrow {
+    transform: rotate(180deg);
+  }
+
+  /* ── Mobile overlay ── */
+  .mobile-overlay {
+    position: fixed;
+    inset: 0;
+    background: #16213e;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    transform: translateY(100%);
+    transition: transform 0.3s ease;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mobile-footer.open .mobile-overlay {
+    transform: translateY(0);
+  }
+
+  .overlay-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem;
+    border-bottom: 1px solid #0f3460;
+    flex-shrink: 0;
+  }
+
+  .overlay-header h2 {
+    font-size: 1.1rem;
+    color: #00ff88;
+    font-family: 'Courier New', monospace;
+  }
+
+  .overlay-close {
+    background: none;
+    border: none;
+    color: #00ff88;
+    font-size: 1.6rem;
+    cursor: pointer;
+    padding: 0.25rem;
+    line-height: 1;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .overlay-body {
+    flex: 1;
+    overflow-y: auto;
+    padding-bottom: 2rem;
+  }
+
+
+  /* ── Responsive ── */
+  @media (max-width: 640px) {
+    .layout {
+      flex-direction: column;
+    }
+
+    .panel {
+      display: none;
+    }
+
+    .mobile-footer {
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .mobile-footer .play-pause-btn {
+      display: none;
+    }
+
+    .main {
+      /* Leave room for the footer bar */
+      min-height: 0;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <div class="main">
+    <div class="upload-area" id="upload-area">
+      <div class="welcome">
+        <h1 class="welcome-title">ASCIIfier</h1>
+        <p class="welcome-tagline">Turn images, GIFs &amp; videos into ASCII art</p>
+        <ul class="welcome-features">
+          <li>Static images, animated GIFs &amp; MP4 video</li>
+          <li>Use "Split view" to see your original image side-by-side</li>
+          <li>Retro CRT colour modes</li>
+          <li>Export as PNG or video</li>
+          <li>100% client-side - your files never leave your device</li>
+        </ul>
+        <p class="welcome-cta">Drop a file here, or <span>click to browse</span></p>
+      </div>
+      <input type="file" id="file-input" accept="image/*,video/mp4,video/webm,video/ogg" aria-label="Upload an image, GIF, or video">
+    </div>
+    <div class="output-viewport" id="output-viewport">
+      <canvas id="original-canvas"></canvas>
+      <canvas id="ascii-canvas"></canvas>
+      <button class="compare-btn" id="compare-btn">
+        <span class="compare-icon">&#x1F441;</span>
+        <span class="compare-label">Split view</span>
+      </button>
+      <div class="compare-slider" id="compare-slider">
+        <div class="compare-handle" id="compare-handle"></div>
+      </div>
+      <div class="pause-overlay" id="pause-overlay">
+        <div class="transport">
+          <button class="step-btn" id="step-back" title="Back 1s" aria-label="Step back 1 second">&#9664;&#9664;</button>
+          <button class="play-btn" id="transport-play" title="Play" aria-label="Play or pause animation">&#9654;</button>
+          <button class="step-btn" id="step-fwd" title="Forward 1s" aria-label="Step forward 1 second">&#9654;&#9654;</button>
+        </div>
+      </div>
+      <div class="recording-overlay" id="recording-overlay">
+        <img id="recording-snapshot" alt="">
+        <div class="recording-indicator">
+          <div class="spinner"></div>
+          <span class="recording-label" id="recording-label">Exporting...</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Desktop side panel -->
+  <div class="panel" id="desktop-panel">
+    <div class="panel-header">
+      <h1>ASCIIfier</h1>
+      <p>Image, GIF &amp; video to ASCII</p>
+    </div>
+
+    <div class="rain-toggle rain-toggle-btn" role="button" tabindex="0" aria-pressed="false">
+      <span class="rain-toggle-label">Digital Rain mode</span>
+      <div class="rain-toggle-switch"></div>
+    </div>
+
+    <div class="panel-section standard-controls">
+      <h3>Rendering</h3>
+      <div class="control-group">
+        <div class="control-row">
+          <label>Resolution</label>
+          <span class="value resolution-val">10</span>
+        </div>
+        <input type="range" class="resolution-input" min="2" max="16" value="10" step="1">
+      </div>
+      <div class="control-group">
+        <label>Characters</label>
+        <select class="charset-input">
+          <option value="standard">Standard</option>
+          <option value="detailed">Detailed</option>
+          <option value="blocks">Blocks</option>
+          <option value="simple">Simple</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="panel-section standard-controls">
+      <h3>Options</h3>
+      <div class="control-group">
+        <div class="control-row">
+          <label>Brightness</label>
+          <span class="value brightness-val">0</span>
+        </div>
+        <input type="range" class="brightness-input" min="-128" max="128" value="0" step="1">
+      </div>
+      <div class="control-group">
+        <label>Colour mode</label>
+        <select class="color-mode-input">
+          <option value="grey">Greyscale</option>
+          <option value="colour">Full colour</option>
+          <option value="green">Green CRT</option>
+          <option value="amber">Amber CRT</option>
+          <option value="white">White CRT</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="control-group">
+        <div class="checkbox-row">
+          <input type="checkbox" class="invert-input" id="invert-d">
+          <label for="invert-d">Invert brightness</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-section rain-controls" style="display:none">
+      <h3>Rain</h3>
+      <div class="control-group">
+        <label>Detail</label>
+        <select class="rain-detail-input">
+          <option value="8">Low</option>
+          <option value="12">Medium</option>
+          <option value="16" selected>High</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <div class="control-row">
+          <label>Rain Speed</label>
+          <span class="value rain-speed-val">50</span>
+        </div>
+        <input type="range" class="rain-speed-input" min="10" max="100" value="50" step="1">
+      </div>
+    </div>
+
+    <div class="panel-section anim-section">
+      <h3>Animation</h3>
+      <div class="control-group">
+        <div class="control-row">
+          <label>FPS</label>
+          <span class="value fps-val">15</span>
+        </div>
+        <input type="range" class="fps-input" min="1" max="30" value="15" step="1">
+      </div>
+      <div class="control-group">
+        <button class="play-pause-btn" style="
+          width: 100%;
+          background: #0f3460;
+          color: #e0e0e0;
+          border: 1px solid #1a5276;
+          border-radius: 6px;
+          padding: 0.5rem 0.75rem;
+          font-size: 0.8rem;
+          cursor: pointer;
+        ">Pause</button>
+      </div>
+      <div class="frame-info"></div>
+    </div>
+
+    <div class="panel-actions">
+      <button class="upload-btn new-upload-btn">Upload</button>
+      <button class="download-btn">Download</button>
+      <button class="record-btn" style="display:none">Export</button>
+    </div>
+  </div>
+
+  <!-- Mobile footer -->
+  <div class="mobile-footer" id="mobile-footer">
+    <div class="mobile-footer-bar" id="mobile-footer-bar">
+      <div>
+        <span class="bar-title">ASCIIfier</span>
+        <span class="bar-hint"> &mdash; Controls</span>
+      </div>
+      <span class="bar-arrow">&#9650;</span>
+    </div>
+    <div class="mobile-overlay" id="mobile-overlay">
+      <div class="overlay-header">
+        <h2>Controls</h2>
+        <button class="overlay-close" id="overlay-close" aria-label="Close">&#9660;</button>
+      </div>
+      <div class="overlay-body">
+        <div class="rain-toggle rain-toggle-btn" role="button" tabindex="0" aria-pressed="false">
+          <span class="rain-toggle-label">Digital Rain mode</span>
+          <div class="rain-toggle-switch"></div>
+        </div>
+
+        <div class="panel-section standard-controls">
+          <h3>Rendering</h3>
+          <div class="control-group">
+            <div class="control-row">
+              <label>Resolution</label>
+              <span class="value resolution-val">10</span>
+            </div>
+            <input type="range" class="resolution-input" min="2" max="16" value="10" step="1">
+          </div>
+          <div class="control-group">
+            <label>Characters</label>
+            <select class="charset-input">
+              <option value="standard">Standard</option>
+              <option value="detailed">Detailed</option>
+              <option value="blocks">Blocks</option>
+              <option value="simple">Simple</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="panel-section standard-controls">
+          <h3>Options</h3>
+          <div class="control-group">
+            <div class="control-row">
+              <label>Brightness</label>
+              <span class="value brightness-val">0</span>
+            </div>
+            <input type="range" class="brightness-input" min="-128" max="128" value="0" step="1">
+          </div>
+          <div class="control-group">
+            <label>Colour mode</label>
+            <select class="color-mode-input">
+              <option value="grey">Greyscale</option>
+              <option value="colour">Full colour</option>
+              <option value="green">Green CRT</option>
+              <option value="amber">Amber CRT</option>
+              <option value="white">White CRT</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="control-group">
+            <div class="checkbox-row">
+              <input type="checkbox" class="invert-input" id="invert-m">
+              <label for="invert-m">Invert brightness</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-section rain-controls" style="display:none">
+          <h3>Rain</h3>
+          <div class="control-group">
+            <div class="control-row">
+              <label>Rain Speed</label>
+              <span class="value rain-speed-val">50</span>
+            </div>
+            <input type="range" class="rain-speed-input" min="10" max="100" value="50" step="1">
+          </div>
+        </div>
+
+        <div class="panel-section anim-section">
+          <h3>Animation</h3>
+          <div class="control-group">
+            <div class="control-row">
+              <label>FPS</label>
+              <span class="value fps-val">15</span>
+            </div>
+            <input type="range" class="fps-input" min="1" max="30" value="15" step="1">
+          </div>
+          <div class="control-group">
+            <button class="play-pause-btn" style="
+              width: 100%;
+              background: #0f3460;
+              color: #e0e0e0;
+              border: 1px solid #1a5276;
+              border-radius: 6px;
+              padding: 0.5rem 0.75rem;
+              font-size: 0.8rem;
+              cursor: pointer;
+            ">Pause</button>
+          </div>
+          <div class="frame-info"></div>
+        </div>
+
+        <div class="panel-actions">
+          <button class="upload-btn new-upload-btn">Upload</button>
+          <button class="download-btn">Download</button>
+          <button class="record-btn" style="display:none">Export</button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<dialog id="export-dialog" class="export-dialog">
+  <h3>Export animation</h3>
+  <p>Choose a format:</p>
+  <div class="export-dialog-options">
+    <button class="export-option" data-format="webm">
+      <strong>WebM video</strong>
+      <span>Smaller file, best quality</span>
+    </button>
+    <button class="export-option" data-format="gif">
+      <strong>Animated GIF</strong>
+      <span>Loops everywhere, 256 colours</span>
+    </button>
+  </div>
+  <button class="export-cancel" id="export-cancel">Cancel</button>
+</dialog>
+
+<canvas id="source-canvas" class="hidden"></canvas>
+
+<script type="module" src="app.js"></script>
+
+
+</body>
+</html>
